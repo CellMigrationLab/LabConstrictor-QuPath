@@ -154,7 +154,7 @@ This writes `target/labconstrictor-qupath-0.1.0.jar` (set `LC_QUPATH_VERSION` fo
 
 ### QuPath extension catalogue
 
-QuPath's **Extensions > Manage extensions** installs extensions from catalogues and tells users when a newer version is listed. Ours is [`catalog.json` in qupath-catalog-labconstrictor](https://github.com/CellMigrationLab/qupath-catalog-labconstrictor). After the `publish` job, the `catalog` job of `release.yml` runs `.github/workflows/qupath-catalog.yml`, which adds the release to it. Pull requests, manual dry runs and failed builds never reach it. The workflow:
+QuPath's **Extensions > Manage extensions** installs extensions from catalogues and tells users when a newer version is listed. Ours is `catalog.json` in [qupath-catalog-labconstrictor](https://github.com/CellMigrationLab/qupath-catalog-labconstrictor). After the `publish` job, the `catalog` job of `release.yml` runs `.github/workflows/qupath-catalog.yml`, which adds the release to it. Pull requests, manual dry runs and failed builds never reach it. The workflow:
 
 1. reads `QUPATH_VERSION` from `release.yml` at the tag, the version the jar was built and smoke-tested with;
 2. stops without changing anything when the release is a GitHub prerelease (see below), and fails when it is a draft, when its tag is not a version name QuPath can handle, or when the jar or `SHA256SUMS` is not attached;
