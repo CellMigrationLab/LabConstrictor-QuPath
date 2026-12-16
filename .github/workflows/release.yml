@@ -83,7 +83,7 @@ jobs:
           {
             echo "<!-- labconstrictor-qupath-build -->"
             echo "### Install"
-            echo "Drag \`labconstrictor-qupath-$TAG.jar\` onto the QuPath window and restart QuPath. Every step, and what to do when something does not work: [QuPath guide](https://cellmigrationlab.github.io/LabConstrictor-Site/guides/qupath/)."
+            echo "In QuPath 0.7, choose **Extensions > Manage extensions**, add the catalog \`https://github.com/CellMigrationLab/qupath-catalog-labconstrictor\` under **Manage extension catalogs** (once), and install or update **LabConstrictor**. Without the extension manager, drag \`labconstrictor-qupath-$TAG.jar\` onto the QuPath window and restart QuPath. Every step, and what to do when something does not work: [QuPath guide](https://cellmigrationlab.github.io/LabConstrictor-Site/guides/qupath/)."
             echo
             echo "- \`labconstrictor-qupath.jar\` is the same jar under a fixed name: https://github.com/$GITHUB_REPOSITORY/releases/latest/download/labconstrictor-qupath.jar always gives the newest release."
             echo "- \`LabConstrictorTools-all.groovy\` is the same script as one file, for QuPath's Script Editor. \`SHA256SUMS\` lists the checksums."

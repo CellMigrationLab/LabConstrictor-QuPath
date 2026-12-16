@@ -8,7 +8,7 @@ Run the analysis tools of your LabConstrictor apps from inside [QuPath](https://
 
 ## Install
 
-Needs QuPath 0.7. Drag the jar from the [Releases page](https://github.com/CellMigrationLab/LabConstrictor-QuPath/releases) onto QuPath and restart it. Every step, and what to do when something goes wrong: [QuPath guide](https://cellmigrationlab.github.io/LabConstrictor-Site/guides/qupath/).
+Needs QuPath 0.7. In QuPath, choose **Extensions > Manage extensions**, add the catalog `https://github.com/CellMigrationLab/qupath-catalog-labconstrictor` under **Manage extension catalogs**, install **LabConstrictor** and restart QuPath. QuPath then tells you about new versions. Every step, and what to do when something goes wrong: [QuPath guide](https://cellmigrationlab.github.io/LabConstrictor-Site/guides/qupath/).
 
 Any LabConstrictor app that declares QuPath as a host appears in the window. The [App Centre](https://cellmigrationlab.github.io/LabConstrictor-Site/apps/?host=qupath) lists them.
 

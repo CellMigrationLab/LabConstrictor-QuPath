@@ -8,16 +8,38 @@ Run the tools of your LabConstrictor apps from QuPath: one window lists every in
 
 - [QuPath](https://qupath.github.io) 0.7. Older QuPath versions are not supported.
 - At least one LabConstrictor app that works in QuPath. The [App Centre](https://cellmigrationlab.github.io/LabConstrictor-Site/apps/?host=qupath) lists them. Installing the app and installing this extension are two separate steps: the app's installer registers the app on your computer, which is how the extension finds it.
+- An internet connection while you install or update the extension.
 - Nothing else: you do not need Java or Python of your own.
 
 ## Install
 
-1. **Download the extension.** The current version is `v0.1.0-alpha.7`: [download `labconstrictor-qupath-v0.1.0-alpha.7.jar`](https://github.com/CellMigrationLab/LabConstrictor-QuPath/releases/download/v0.1.0-alpha.7/labconstrictor-qupath-v0.1.0-alpha.7.jar). A newer version, when there is one, is at the top of the [Releases page](https://github.com/CellMigrationLab/LabConstrictor-QuPath/releases).
-2. **Add it to QuPath.** Drag the file onto the QuPath window, or copy it into the extensions folder shown in QuPath's Preferences.
-3. **Restart QuPath.** Close QuPath and start it again.
+QuPath installs the extension from the LabConstrictor catalog, a list of every released version. You add the catalog once; after that, QuPath also tells you when a new version comes out. The current version is `v0.1.0`.
+
+1. **Open the extension manager.** In QuPath, choose **Extensions > Manage extensions**.
+2. **Add the LabConstrictor catalog.** Click **Manage extension catalogs**. Paste this address into **Catalog URL** and click **Add**:
+   ```
+   https://github.com/CellMigrationLab/qupath-catalog-labconstrictor
+   ```
+   Close the catalog window. You do this only once.
+3. **Install the extension.** **LabConstrictor** is now in the list. Click its **Install extension** button (**+**). **Version to install** shows the newest version: click **Install**.
+4. **Restart QuPath.** Close QuPath and start it again.
+
+> [!IMPORTANT]
+> **Installed an earlier version by hand?** If you once dragged a `labconstrictor-qupath-….jar` file onto QuPath, delete that file before you install from the catalog, or QuPath may keep running the old version. In **Extensions > Manage extensions** it is listed under **Manually installed extensions**: click **Open extension directory**, delete the file, and restart QuPath.
+
+## Update
+
+When a new version is in the catalog, QuPath tells you. It checks when it starts (at most every 12 hours, unless you turned automatic update checks off in its preferences) and when you choose **Help > Check for updates**. Nothing changes until you update:
+
+1. Choose **Extensions > Manage extensions**. LabConstrictor says **(update available)**.
+2. Click its **Update extension** button, then **Update**.
+3. Restart QuPath.
 
 > [!TIP]
-> **Without the jar.** Download the single file `LabConstrictorTools-all.groovy` from the same release, open it in QuPath's Script Editor and run it. You need it only if you cannot install the jar: with the jar installed, use the menu entry.
+> **Use the version an analysis was made with.** Every version from `v0.1.0` on stays in the catalog. To repeat an analysis exactly, choose that version under **Version to install**. To see which version you have, click LabConstrictor's **Update extension** button: the window shows **Current version**. Close it to change nothing.
+
+> [!TIP]
+> **Without the extension manager.** On a computer that cannot reach GitHub, download `labconstrictor-qupath-<version>.jar` from the [Releases page](https://github.com/CellMigrationLab/LabConstrictor-QuPath/releases) elsewhere, drag it onto the QuPath window and restart QuPath. QuPath then does not tell you about updates: replace the file yourself. If you cannot install a jar at all, open the single file `LabConstrictorTools-all.groovy` of the same release in QuPath's Script Editor and run it.
 
 ## Open it
 
@@ -53,7 +75,10 @@ You should get the message "Found 16 blob(s)" and a results window with a label 
 
 ## If something does not work
 
-- **No menu entry.** The extension needs QuPath 0.7 (**Help > About** shows your version). Check that the jar is in the extensions folder and restart QuPath.
+- **No menu entry.** The extension needs QuPath 0.7 (**Help > About** shows your version). Check that **Extensions > Manage extensions** lists LabConstrictor as installed, then restart QuPath.
+- **Adding the catalog fails.** Check the address: it is `https://github.com/CellMigrationLab/qupath-catalog-labconstrictor`, with nothing after it. QuPath needs to reach github.com; a network that blocks it (some institute proxies do) stops the catalog from loading. Use the steps *Without the extension manager* above instead.
+- **"This extension is not compatible with the current version of the software".** Your QuPath is not 0.7. Each version of the extension is listed for the QuPath version it was tested with.
+- **An old version still runs after you installed or updated from the catalog.** A jar you installed by hand is still in the extensions folder, and QuPath may load it instead. Delete it, as *Installed an earlier version by hand?* above says, and restart QuPath.
 - **"No LabConstrictor app is registered on this machine".** Install a LabConstrictor app, then press **Rescan apps**.
 - **An app is missing from the list.** Press **Rescan apps**: the list of skipped apps says why. The app may not offer its tools in QuPath, it may have been installed with an old installer (install its newest version), or it may need a newer version of this extension (the message names the version to get).
 - **A run fails.** The status line says what failed; **Details...** shows the full report. The log file is `~/.labconstrictor/logs/labconstrictor.log`.
