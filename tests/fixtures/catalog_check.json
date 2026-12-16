@@ -1,0 +1,30 @@
+{
+  "name": "LabConstrictor catalogue check",
+  "description": "Fixture of tests/catalog_qupath_check.sh: two real release jars under release names QuPath can handle",
+  "extensions": [
+    {
+      "name": "LabConstrictor",
+      "description": "Run LabConstrictor applications from QuPath",
+      "author": "Cell Migration Lab",
+      "homepage": "https://github.com/CellMigrationLab/LabConstrictor-QuPath",
+      "releases": [
+        {
+          "name": "v0.1.7",
+          "main_url": "https://github.com/CellMigrationLab/LabConstrictor-QuPath/releases/download/v0.1.0-alpha.7/labconstrictor-qupath-v0.1.0-alpha.7.jar",
+          "version_range": {
+            "min": "v0.7.0",
+            "max": "v0.7"
+          }
+        },
+        {
+          "name": "v0.1.6",
+          "main_url": "https://github.com/CellMigrationLab/LabConstrictor-QuPath/releases/download/v0.1.0-alpha.6/labconstrictor-qupath-v0.1.0-alpha.6.jar",
+          "version_range": {
+            "min": "v0.7.0",
+            "max": "v0.7"
+          }
+        }
+      ]
+    }
+  ]
+}

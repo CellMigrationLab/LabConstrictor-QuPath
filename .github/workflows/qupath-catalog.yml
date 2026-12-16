@@ -1,0 +1,208 @@
+name: qupath-catalog
+# Adds a published release to the QuPath extension catalogue (CellMigrationLab/qupath-catalog-labconstrictor), so that QuPath's
+# Extensions > Manage extensions offers it and tells users of an earlier version that an update exists. Installing stays the user's choice.
+# release.yml calls this after it has attached the release files; it never runs for pull requests, manual dry runs or failed builds.
+# Run it by hand (Actions > qupath-catalog > Run workflow) for a release that is already published: to retry, or to add a
+# prerelease that was later made a full release. "Dry run" (the default by hand) shows the change and pushes nothing.
+# Every value comes from the release and from release.yml at its tag. The rules and the setup: docs/REFERENCE.md, "QuPath extension catalogue".
+on:
+  workflow_call:
+    inputs:
+      tag: { required: true, type: string }
+    secrets:
+      QUPATH_CATALOG_APP_PRIVATE_KEY: { required: false }
+      QUPATH_CATALOG_TOKEN: { required: false }
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag of a published release"
+        required: true
+      dry_run:
+        description: "Dry run: show the change, push nothing"
+        type: boolean
+        default: true
+permissions:
+  contents: read
+env:
+  CATALOG_REPO: CellMigrationLab/qupath-catalog-labconstrictor
+  CATALOG_BRANCH: main
+  CATALOG_FILE: catalog.json
+  EXTENSION_NAME: LabConstrictor
+  TAG: ${{ inputs.tag }}
+  DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # No concurrency group: GitHub would cancel a waiting run when a third one starts. Simultaneous runs are safe instead:
+    # each push starts from the catalogue as it is and is retried on top of anything pushed meanwhile (never forced).
+    steps:
+      - name: Check the tag name
+        run: |
+          [[ "$TAG" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]] || { echo "::error::unsafe or empty tag name"; exit 1; }
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with: { persist-credentials: false }
+      - name: Read the QuPath version the release was built and tested with (release.yml at the tag)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh api "repos/$GITHUB_REPOSITORY/contents/.github/workflows/release.yml?ref=refs/tags/$TAG" --jq .content | base64 -d > release-at-tag.yml; then
+            echo "::error title=No tag $TAG::Cannot read .github/workflows/release.yml at the tag $TAG in $GITHUB_REPOSITORY."; exit 1
+          fi
+          QV=$(sed -n 's/^  QUPATH_VERSION: "\([^"]*\)".*/\1/p' release-at-tag.yml)
+          QS=$(sed -n 's/^  QUPATH_SHA256: \([0-9a-f]\{64\}\).*/\1/p' release-at-tag.yml)
+          [ -n "$QV" ] && [ -n "$QS" ] || { echo "::error::QUPATH_VERSION or QUPATH_SHA256 not found in release.yml at $TAG"; exit 1; }
+          echo "Built and tested with QuPath $QV"
+          { echo "QUPATH_VERSION=$QV"; echo "QUPATH_SHA256=$QS"; } >> "$GITHUB_ENV"
+      - name: Check the release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view "$TAG" --json tagName,isDraft,isPrerelease,url,assets > release.json \
+            || { echo "::error title=No release $TAG::$GH_REPO has no release for the tag $TAG."; exit 1; }
+          if jq -e .isDraft release.json > /dev/null; then
+            echo "::error title=Draft release::$TAG is a draft. Only published releases go into the catalogue."; exit 1
+          fi
+          if jq -e .isPrerelease release.json > /dev/null; then
+            MSG="$TAG is a prerelease, so it was not added to the QuPath catalogue: QuPath would offer it as an update to every user. If it is later made a full release, run this workflow by hand for $TAG."
+            echo "::notice title=Catalogue not changed::$MSG"
+            { echo "### QuPath catalogue"; echo; echo "$MSG"; } >> "$GITHUB_STEP_SUMMARY"
+            echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if ! MSG=$(python3 .github/scripts/qupath_catalog.py check-tag "$TAG" 2>&1); then
+            echo "::error title=Release name QuPath cannot handle::${MSG#error: } The release itself is published; the catalogue was not changed. Publish the next release under such a name, or mark this one as a prerelease."
+            exit 1
+          fi
+          JAR="labconstrictor-qupath-$TAG.jar"
+          for f in "$JAR" SHA256SUMS; do
+            jq -e --arg n "$f" '.assets[] | select(.name == $n and .state == "uploaded")' release.json > /dev/null \
+              || { echo "::error title=Release file missing::$f is not attached to the release $TAG; the catalogue was not changed."; exit 1; }
+          done
+          { echo "jar=$JAR"; echo "url=https://github.com/$GH_REPO/releases/download/$TAG/$JAR"; echo "page=$(jq -r .url release.json)"; } >> "$GITHUB_OUTPUT"
+      - name: Download the jar from its address, as QuPath will, and check it
+        id: jar
+        if: steps.release.outputs.skip != 'true'
+        env:
+          JAR: ${{ steps.release.outputs.jar }}
+          URL: ${{ steps.release.outputs.url }}
+        run: |
+          mkdir download && cd download
+          curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o "$JAR" "$URL" \
+            || { echo "::error title=Download failed::$URL cannot be downloaded; the catalogue was not changed."; exit 1; }
+          curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o SHA256SUMS "${URL%/*}/SHA256SUMS"
+          SUM=$(awk -v f="$JAR" '$2 == f { print $1 }' SHA256SUMS)
+          [ -n "$SUM" ] || { echo "::error::SHA256SUMS of $TAG has no line for $JAR"; exit 1; }
+          echo "$SUM  $JAR" | sha256sum -c - || { echo "::error title=Checksum mismatch::$URL does not match SHA256SUMS; the catalogue was not changed."; exit 1; }
+          unzip -p "$JAR" META-INF/MANIFEST.MF | tr -d '\r' | grep -Fx "Implementation-Version: $TAG" \
+            || { echo "::error::$JAR does not say Implementation-Version: $TAG"; exit 1; }
+          echo "sha256=$SUM" >> "$GITHUB_OUTPUT"
+      - name: Check out the catalogue (read only)
+        if: steps.release.outputs.skip != 'true'
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: ${{ env.CATALOG_REPO }}
+          ref: ${{ env.CATALOG_BRANCH }}
+          path: catalog
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Make the new catalogue
+        id: candidate
+        if: steps.release.outputs.skip != 'true'
+        env:
+          URL: ${{ steps.release.outputs.url }}
+        run: |
+          cp "catalog/$CATALOG_FILE" candidate.json
+          if ! OUT=$(python3 .github/scripts/qupath_catalog.py add candidate.json --extension "$EXTENSION_NAME" --tag "$TAG" --url "$URL" --qupath-version "$QUPATH_VERSION" 2>&1); then
+            echo "$OUT"
+            MSG=$(printf '%s' "${OUT#error: }" | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g')
+            echo "::error title=Catalogue not changed::$MSG"; exit 1
+          fi
+          echo "$OUT"
+          echo "${OUT##*$'\n'}" >> "$GITHUB_OUTPUT"   # result=added or result=unchanged
+          diff -u "catalog/$CATALOG_FILE" candidate.json || true
+      - name: Restore QuPath (cached by release.yml)
+        id: qupath-cache
+        if: steps.candidate.outputs.result == 'added'
+        uses: actions/cache/restore@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: qupath-dist
+          key: qupath-${{ env.QUPATH_VERSION }}-${{ env.QUPATH_SHA256 }}
+      - name: Download and check QuPath
+        if: steps.candidate.outputs.result == 'added' && steps.qupath-cache.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL --retry 5 --retry-delay 10 -o qupath.tar.xz "https://github.com/qupath/qupath/releases/download/v${QUPATH_VERSION}/QuPath-v${QUPATH_VERSION}-Linux.tar.xz"
+          echo "$QUPATH_SHA256  qupath.tar.xz" | sha256sum -c -
+          mkdir qupath-dist && tar -xJf qupath.tar.xz -C qupath-dist && rm qupath.tar.xz
+      - name: Check the new catalogue with QuPath's own extension manager (install the previous release, update to this one)
+        if: steps.candidate.outputs.result == 'added'
+        env:
+          SUM: ${{ steps.jar.outputs.sha256 }}
+        run: |
+          if ! QUPATH="$PWD/qupath-dist/QuPath" tests/catalog_qupath_check.sh candidate.json "$EXTENSION_NAME" "$TAG" "$SUM"; then
+            echo "::error title=QuPath rejects the new catalogue::QuPath $QUPATH_VERSION could not install or update to $TAG from the new catalogue (log above); the catalogue was not changed."; exit 1
+          fi
+      - name: Get a token for the catalogue repository (GitHub App)
+        id: app-token
+        if: steps.candidate.outputs.result == 'added' && env.DRY_RUN != 'true' && vars.QUPATH_CATALOG_APP_CLIENT_ID != ''
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.QUPATH_CATALOG_APP_CLIENT_ID }}
+          private-key: ${{ secrets.QUPATH_CATALOG_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: qupath-catalog-labconstrictor
+          permission-contents: write
+      - name: Commit and push the catalogue
+        id: push
+        if: steps.candidate.outputs.result == 'added'
+        env:
+          TOKEN: ${{ steps.app-token.outputs.token || secrets.QUPATH_CATALOG_TOKEN }}
+          URL: ${{ steps.release.outputs.url }}
+          PAGE: ${{ steps.release.outputs.page }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          MESSAGE=$(printf 'Add %s %s\n\nRelease: %s\nBuilt and tested with QuPath %s\nWorkflow run: %s\n' "$EXTENSION_NAME" "$TAG" "$PAGE" "$QUPATH_VERSION" "$RUN")
+          ARGS=(--repo catalog --branch "$CATALOG_BRANCH" --path "$CATALOG_FILE" --extension "$EXTENSION_NAME" --tag "$TAG" --url "$URL" --qupath-version "$QUPATH_VERSION" --message "$MESSAGE")
+          if [ "$DRY_RUN" = true ]; then
+            OUT=$(python3 .github/scripts/qupath_catalog.py sync "${ARGS[@]}" --no-push)
+            echo "$OUT"
+            grep -E '^result=' <<< "$OUT" >> "$GITHUB_OUTPUT"
+            git -C catalog show --stat --patch HEAD
+            echo "Dry run: nothing was pushed."; exit 0
+          fi
+          if [ -z "$TOKEN" ]; then
+            echo "::error title=No token for the catalogue::Set up the GitHub App (variable QUPATH_CATALOG_APP_CLIENT_ID and secret QUPATH_CATALOG_APP_PRIVATE_KEY) or the secret QUPATH_CATALOG_TOKEN, as docs/REFERENCE.md says. The catalogue was not changed."; exit 1
+          fi
+          # the token is given to git in this step only (not stored in the clone)
+          AUTH=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          echo "::add-mask::$AUTH"
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $AUTH"
+          set +e
+          OUT=$(python3 .github/scripts/qupath_catalog.py sync "${ARGS[@]}" 2>&1)
+          STATUS=$?
+          set -e
+          echo "$OUT"
+          if [ "$STATUS" -ne 0 ]; then
+            MSG=$(printf '%s' "$OUT" | grep -v '^attempt ' | sed 's/^error: //' | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g')
+            echo "::error title=Catalogue update failed::$MSG"; exit "$STATUS"
+          fi
+          grep -E '^(result|commit)=' <<< "$OUT" >> "$GITHUB_OUTPUT"
+      - name: Summary
+        if: steps.release.outputs.skip != 'true' && !cancelled()
+        env:
+          # unchanged before any push; otherwise what the push step reported, and nothing when it failed or did not run
+          RESULT: ${{ steps.candidate.outputs.result == 'unchanged' && 'unchanged' || (steps.push.outcome == 'success' && steps.push.outputs.result || '') }}
+          COMMIT: ${{ steps.push.outputs.commit }}
+          URL: ${{ steps.release.outputs.url }}
+        run: |
+          {
+            echo "### QuPath catalogue"
+            echo
+            case "$RESULT" in
+              added) echo "Added **$EXTENSION_NAME $TAG** (for QuPath $QUPATH_VERSION and its later patch releases) to [$CATALOG_REPO](https://github.com/$CATALOG_REPO): commit [${COMMIT:0:7}](https://github.com/$CATALOG_REPO/commit/$COMMIT). QuPath's extension manager lists it within minutes; QuPath's update check (at start, or Help > Check for updates) tells users of earlier versions." ;;
+              unchanged) echo "$EXTENSION_NAME $TAG was already in the catalogue with the same values: nothing to do." ;;
+              committed) echo "Dry run: the catalogue would get $EXTENSION_NAME $TAG ($URL). Nothing was pushed." ;;
+              *) echo "The catalogue was **not** changed: see the errors of this job." ;;
+            esac
+          } >> "$GITHUB_STEP_SUMMARY"

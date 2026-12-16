@@ -152,6 +152,31 @@ This writes `target/labconstrictor-qupath-0.1.0.jar` (set `LC_QUPATH_VERSION` fo
 
 `.github/workflows/release.yml` runs when a release is published. It builds `labconstrictor-qupath-<tag>.jar`, starts it in QuPath 0.7.0 on a virtual screen (`tests/smoke_jar.sh`: the menu entry exists and the dialog opens), and only then attaches the jar, a copy named `labconstrictor-qupath.jar`, `LabConstrictorTools-all.groovy` and `SHA256SUMS`, and appends the QuPath and Tools versions to the notes. Run it by hand (Actions > release > Run workflow, with a tag name) for a dry run that keeps the files as workflow artifacts. The `os-smoke` jobs then try the same jar on Windows and macOS (`tests/smoke_os.sh`); they never block the release.
 
+### QuPath extension catalogue
+
+QuPath's **Extensions > Manage extensions** installs extensions from catalogues and tells users when a newer version is listed. Ours is [`catalog.json` in qupath-catalog-labconstrictor](https://github.com/CellMigrationLab/qupath-catalog-labconstrictor). After the `publish` job, the `catalog` job of `release.yml` runs `.github/workflows/qupath-catalog.yml`, which adds the release to it. Pull requests, manual dry runs and failed builds never reach it. The workflow:
+
+1. reads `QUPATH_VERSION` from `release.yml` at the tag, the version the jar was built and smoke-tested with;
+2. stops without changing anything when the release is a GitHub prerelease (see below), and fails when it is a draft, when its tag is not a version name QuPath can handle, or when the jar or `SHA256SUMS` is not attached;
+3. downloads the jar from its version-specific address, the one the catalogue will list, and checks it against `SHA256SUMS` and its `Implementation-Version`;
+4. adds the release to a copy of the catalogue with `.github/scripts/qupath_catalog.py` and checks that copy with QuPath's own extension manager (`tests/catalog_qupath_check.sh`): QuPath installs the previous release, offers this one as an update after a restart, installs it, and then offers nothing;
+5. commits and pushes. If someone else pushed first, it starts again from their version. It never force-pushes, and it gives up after 5 attempts.
+
+The release entry is `{"name": "<tag>", "main_url": ".../releases/download/<tag>/labconstrictor-qupath-<tag>.jar", "version_range": {"min": "v<QUPATH_VERSION>", "max": "v<major>.<minor>"}}`: every patch release of the QuPath version it was tested with. Earlier releases, other extensions and every other field are kept, and releases stay newest first, because QuPath preselects the first one. Running the workflow again for a release that is already listed with the same values changes nothing. A listed release with another file or another range is a conflict: the job fails and the catalogue is left as it is, because a published version must keep pointing at the same jar. A catalogue that breaks the rules is never changed.
+
+**Version names.** A release goes into the catalogue only if its tag is `vMAJOR.MINOR.PATCH` (for example `v0.2.0`) or `vMAJOR.MINOR.PATCH-rcN`, without leading zeros. QuPath 0.7 (extension-manager 1.1.1) reads anything after the version as nothing: `v0.1.0-alpha.7` and `v0.1.0-alpha.8` are both `v0.1.0`, so QuPath cannot tell them apart and offers no update. It also records the installed version as `v0.1.0`, so after a restart it no longer finds the installed release in the catalogue and shows the extension as not installed. `tests/catalog_qupath_check.sh` shows both. The [official catalogue model](https://github.com/qupath/extension-catalog-model) rejects such names too.
+
+**Prereleases.** The GitHub prerelease checkbox decides whether QuPath users are offered a release. QuPath has no prerelease channel: it offers the highest compatible version to everyone, so a release candidate in the catalogue would reach every user. A prerelease therefore gets its jar on GitHub but no catalogue entry. When it is later made a full release, run **Actions > qupath-catalog > Run workflow** with its tag and *Dry run* unticked. The same manual run retries a failed update. With *Dry run* ticked (the default), it only shows the change.
+
+**Access to the catalogue repository.** The default `GITHUB_TOKEN` cannot push to another repository. Use one of these, in order of preference:
+
+- **A GitHub App** owned by the organization and installed on qupath-catalog-labconstrictor only, with the repository permission *Contents: read and write* and nothing else. Store its client ID as the Actions variable `QUPATH_CATALOG_APP_CLIENT_ID` and its private key as the secret `QUPATH_CATALOG_APP_PRIVATE_KEY`. Each run gets a token that lasts one hour and can only write that repository's contents. The App belongs to no person, never expires, and the Fiji and napari bridges can reuse it.
+- **A fine-grained personal access token**, as the secret `QUPATH_CATALOG_TOKEN`, with *Repository access: only qupath-catalog-labconstrictor* and *Contents: read and write*. It is simpler to set up, but it acts as the person who made it, stops working when it expires or that person leaves the organization, and the organization may have to approve it.
+
+The App is used when its variable is set, otherwise the token. If neither is set, the job fails with a message and pushes nothing. If `main` of the catalogue repository gets a rule that blocks direct pushes, add the App to the rule's bypass list.
+
+Test the script with `python -m unittest discover -s tests -p "test_qupath_catalog.py" -v`. The tests use local git repositories in place of the catalogue repository, to cover concurrent and refused pushes. Check a catalogue with QuPath's extension manager with `QUPATH=/path/to/QuPath tests/catalog_qupath_check.sh <catalog.json> LabConstrictor <release>`. On Windows, set `QUPATH_LAUNCHER` to `QuPath-0.7.0 (console).exe` and `PYTHON=python`. The `catalog-tests` job runs both on dry runs, the QuPath check on `tests/fixtures/catalog_check.json`.
+
 ### GUI tests
 
 > [!WARNING]

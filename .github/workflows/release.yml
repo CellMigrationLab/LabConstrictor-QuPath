@@ -3,12 +3,15 @@ name: release
 # runs a smoke test on that exact jar in a real QuPath on a virtual screen (the menu entry exists, the dialog opens), and attaches the jar,
 # the same jar under the fixed name labconstrictor-qupath.jar (so .../releases/latest/download/labconstrictor-qupath.jar is always the newest),
 # LabConstrictorTools-all.groovy and SHA256SUMS to the release; the QuPath version and the minimum Tools version are appended to the notes.
-# Manually (workflow_dispatch, input "tag") or on a pull request that changes this machinery it is a dry run: build, smoke test, files kept as workflow artifacts, nothing is published.
+# Then the catalog job (qupath-catalog.yml) adds the release to the QuPath extension catalogue, which QuPath's extension manager reads.
+# Manually (workflow_dispatch, input "tag") or on a pull request that changes this machinery it is a dry run: build, smoke test, files kept as workflow artifacts,
+# the catalogue machinery tested (catalog-tests), nothing is published and the catalogue is not changed.
 on:
   pull_request:       # a dry run when the release machinery itself changes (never publishes)
     # the files the smoke jobs run: tests/smoke_os.sh and the test bodies it lists, so a change to them is checked on Windows and macOS too
     paths: [".github/workflows/release.yml", "build.sh", "tests/smoke_*", "tests/ci_setup_os.sh",
-            "tests/gui_test_parity_quote_body.groovy", "tests/gui_test_parity_trust_body.groovy", "tests/gui_test_parity_lifecycle_body.groovy", "tests/gui_test_retention_body.groovy"]
+            "tests/gui_test_parity_quote_body.groovy", "tests/gui_test_parity_trust_body.groovy", "tests/gui_test_parity_lifecycle_body.groovy", "tests/gui_test_retention_body.groovy",
+            ".github/workflows/qupath-catalog.yml", ".github/scripts/qupath_catalog.py", "tests/test_qupath_catalog.py", "tests/catalog_qupath_check.*", "tests/fixtures/catalog_check.json"]
   release:
     types: [published]
   workflow_dispatch:
@@ -119,6 +122,39 @@ jobs:
             { cat body.md; echo; echo; cat release-notes-addition.md; } > notes.md
             gh release edit "$TAG" --notes-file notes.md
           fi
+  catalog:
+    # After the files are attached: adds the release to the QuPath extension catalogue (qupath-catalog.yml checks the release and the jar first).
+    # Only for a published release, and only when build and publish succeeded: pull requests and manual dry runs never get here.
+    if: github.event_name == 'release'
+    needs: publish
+    permissions:
+      contents: read
+    uses: ./.github/workflows/qupath-catalog.yml
+    with:
+      tag: ${{ github.event.release.tag_name }}
+    secrets:
+      QUPATH_CATALOG_APP_PRIVATE_KEY: ${{ secrets.QUPATH_CATALOG_APP_PRIVATE_KEY }}
+      QUPATH_CATALOG_TOKEN: ${{ secrets.QUPATH_CATALOG_TOKEN }}
+  catalog-tests:
+    # Dry runs only (pull requests and manual runs): the catalogue script's tests, and QuPath's own extension manager installing and updating
+    # from tests/fixtures/catalog_check.json (two earlier release jars). A release runs the same QuPath check on its own new entry instead.
+    if: github.event_name != 'release'
+    needs: build   # the build job has cached QuPath
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with: { persist-credentials: false }
+      - name: Test the catalogue script
+        run: python3 -m unittest discover -s tests -p "test_qupath_catalog.py" -v
+      - name: Restore QuPath
+        uses: actions/cache/restore@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: qupath-dist
+          key: qupath-${{ env.QUPATH_VERSION }}-${{ env.QUPATH_SHA256 }}
+          fail-on-cache-miss: true
+      - name: Install, restart and update with QuPath's extension manager
+        run: QUPATH="$PWD/qupath-dist/QuPath" tests/catalog_qupath_check.sh tests/fixtures/catalog_check.json LabConstrictor v0.1.7
   os-smoke:
     # Windows and macOS (arm64): the same jar in the pinned QuPath build of that platform, on the runner's desktop. Best effort: these jobs inform
     # (the table in the job summary says pass, fail with the reason, or "no gui"), they never block a release; publish waits for the Linux smoke only.
