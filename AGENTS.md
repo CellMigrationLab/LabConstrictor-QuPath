@@ -1,8 +1,10 @@
-# AGENTS.md
+# Instructions for coding agents
 
 LabConstrictor-QuPath is the public QuPath extension that runs the tools of installed LabConstrictor apps, each in the app's own Python. What it does: [README](README.md). How it works: [technical reference](docs/REFERENCE.md).
 
-## The contract shared with the other plugins
+## Where each fact lives
+
+### The contract shared with the other plugins
 
 The plugins for napari, Fiji and QuPath follow the same rules. They live in LabConstrictor-Tools, not here:
 
@@ -14,7 +16,15 @@ A shared rule, limit, message or unit **changes in Tools first**, then in each p
 
 The oldest Tools version an app may have is written in `LcCompat.groovy` and the reference: change them together. `tests/quote_vectors.json` is a copy of the file in Tools.
 
-## Rules that protect the science
+### Documentation
+
+Each topic has one owner page, listed under [Sources of truth](https://github.com/CellMigrationLab/LabConstrictor-Site/blob/main/AGENTS.md#sources-of-truth) in LabConstrictor-Site. Link to it; do not copy its steps or versions.
+
+- [`docs/user-guide.md`](docs/user-guide.md) is the [QuPath guide](https://cellmigrationlab.github.io/LabConstrictor-Site/guides/qupath/): how to install and use it, and the only place for the current version.
+- [`docs/REFERENCE.md`](docs/REFERENCE.md) is the [technical reference](https://cellmigrationlab.github.io/LabConstrictor-Site/guides/qupath-reference/): behaviour, building, testing, releasing.
+- The website publishes both from `main`; their first heading is the menu title. Follow its [writing rules](https://github.com/CellMigrationLab/LabConstrictor-Site/blob/main/DESIGN.md).
+
+## What must never happen
 
 A run can succeed and still be wrong. What cannot be done exactly is refused, with one sentence that says why.
 
@@ -25,14 +35,15 @@ A run can succeed and still be wrong. What cannot be done exactly is refused, wi
 - **Images.** Never crop or downsample an image, or switch the plane, silently: refuse it. [Details](docs/REFERENCE.md#images)
 - **The person's files.** Delete nothing under `<LC_HOME>/results` or `<LC_HOME>/runs`; only `labconstrictor-tools prune` may. Never remove an annotation that LabConstrictor did not draw. [Details](docs/REFERENCE.md#results) ([rule](https://github.com/CellMigrationLab/LabConstrictor-Tools/blob/main/docs/SPEC_WRONG_SCIENCE.md#3-retention-under-lc_home))
 - **Fallbacks.** The allowed ones are [listed](docs/REFERENCE.md#fallbacks) and written to the log. Add a new one there.
+- **Checks.** Do not loosen a check or a test to make it pass.
 
-## Documentation
+## Releases
 
-Each topic has one owner page, listed under [Sources of truth](https://github.com/CellMigrationLab/LabConstrictor-Site/blob/main/AGENTS.md#sources-of-truth) in LabConstrictor-Site. Link to it; do not copy its steps or versions.
+Only a maintainer publishes a release. The workflow takes the version from the tag.
 
-- [`docs/user-guide.md`](docs/user-guide.md) is the [QuPath guide](https://cellmigrationlab.github.io/LabConstrictor-Site/guides/qupath/): how to install and use it, and the only place for the current version.
-- [`docs/REFERENCE.md`](docs/REFERENCE.md) is the [technical reference](https://cellmigrationlab.github.io/LabConstrictor-Site/guides/qupath-reference/): behaviour, building, testing, releasing.
-- The website publishes both from `main`; their first heading is the menu title. Follow its [writing rules](https://github.com/CellMigrationLab/LabConstrictor-Site/blob/main/DESIGN.md).
+- **A release is offered to every QuPath user of the catalogue**, unless it is marked as a pre-release. A listed version must keep pointing at the same jar: correct it with a new one. [Rules](docs/REFERENCE.md#qupath-extension-catalogue)
+- The tag must be `vMAJOR.MINOR.PATCH`, or the same with `-rcN`. QuPath cannot tell alpha versions apart.
+- After the release, update the current version in `docs/user-guide.md`.
 
 ## Before you say it is done
 
@@ -48,15 +59,7 @@ Then the [lint](docs/REFERENCE.md#lint), and the [GUI tests](docs/REFERENCE.md#g
 - **Give the GUI tests a copy of QuPath that you can throw away.** They add the extension to the QuPath that `QUPATH` names.
 - GitHub runs every GUI test on the pull request.
 - The script is the files of `parts.txt`, joined. Put new code in a new file listed there: every part but `LabConstrictorTools.groovy` must stay below 600 lines.
-- Do not loosen a check or a test to make it pass. Say what you ran, and what you could not.
-
-## Releases
-
-Only a maintainer publishes a release. The workflow takes the version from the tag.
-
-- **A release is offered to every QuPath user of the catalogue**, unless it is marked as a pre-release. A listed version must keep pointing at the same jar: correct it with a new one. [Rules](docs/REFERENCE.md#qupath-extension-catalogue)
-- The tag must be `vMAJOR.MINOR.PATCH`, or the same with `-rcN`. QuPath cannot tell alpha versions apart.
-- After the release, update the current version in `docs/user-guide.md`.
+- Say what you ran, and what you could not.
 
 ## Independent review
 
