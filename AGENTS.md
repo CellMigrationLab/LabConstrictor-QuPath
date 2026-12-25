@@ -12,6 +12,12 @@ Each topic of the LabConstrictor ecosystem has exactly one owner page, and every
 - When a release changes the current version, update it in `docs/user-guide.md` only.
 - Write as the site does ([LabConstrictor-Site's DESIGN.md](https://github.com/CellMigrationLab/LabConstrictor-Site/blob/main/DESIGN.md)): sentence case, plain words, and link text that says where it goes.
 
+## Before you say it is done
+
+- Build with `./build.sh`, then run the [lint](docs/REFERENCE.md#lint) and the [GUI tests](docs/REFERENCE.md#gui-tests) your change touches. GitHub runs all of them on the pull request.
+- The GUI tests change the QuPath installation they use. Give them a copy that you can throw away.
+- Do not loosen a check or a test to make it pass. Say what you ran, and what you could not.
+
 ## Independent review
 
 Before a change to code, checks, Actions, schemas, licences or what becomes public is merged, an agent
